@@ -3,12 +3,12 @@
 All endpoints are Supabase Edge Functions accessed at:
 
 ```
-{SUPABASE_URL}/functions/v1/{endpoint}
+https://uqonkljdixjlvbbjngcn.supabase.co/functions/v1/{endpoint}
 ```
 
 Every request must include the Supabase anon key header:
 ```
-apikey: {SUPABASE_ANON_KEY}
+apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxb25rbGpkaXhqbHZiYmpuZ2NuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzE3Mjc1NDQsImV4cCI6MjA4NzMwMzU0NH0.F0Nj9ZNUDcNBUB6z-QaBT6WQedZBW_X_3hmXmJyQdH0
 ```
 
 Authenticated endpoints also require the user's JWT:

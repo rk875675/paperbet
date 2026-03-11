@@ -1,0 +1,113 @@
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
+import { supabase } from "../lib/supabase";
+import { api } from "../lib/api";
+
+type Wallet = {
+  balance: number;
+  mode: "ranked" | "yolo";
+  last_daily_claim: string | null;
+  ad_credits_today: number;
+};
+
+type Portfolio = { id: string; name: string; archived: boolean };
+
+type AppState = {
+  ready: boolean;
+  userId: string | null;
+  wallet: Wallet | null;
+  portfolios: Portfolio[];
+  refreshWallet: () => Promise<void>;
+  refreshPortfolios: () => Promise<void>;
+  setWallet: (w: Wallet) => void;
+};
+
+const Ctx = createContext<AppState>({
+  ready: false,
+  userId: null,
+  wallet: null,
+  portfolios: [],
+  refreshWallet: async () => {},
+  refreshPortfolios: async () => {},
+  setWallet: () => {},
+});
+
+export const useApp = () => useContext(Ctx);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
+
+  const bootstrap = useCallback(async () => {
+    try {
+      // Check for existing session
+      let session = (await supabase.auth.getSession()).data.session;
+
+      // If no session, sign in anonymously
+      if (!session) {
+        const { data, error } = await supabase.auth.signInAnonymously();
+        if (error) throw error;
+        session = data.session;
+      }
+
+      if (!session) throw new Error("Failed to create session");
+      setUserId(session.user.id);
+
+      // Call /bootstrap to ensure profile + wallet + portfolio
+      const res = await api<{ wallet: Wallet; portfolios: Portfolio[] }>(
+        "bootstrap",
+        { method: "POST", body: {} },
+      );
+
+      setWallet(res.wallet);
+      setPortfolios(res.portfolios);
+    } catch (err) {
+      console.error("Bootstrap failed:", err);
+    } finally {
+      setReady(true);
+    }
+  }, []);
+
+  const refreshWallet = useCallback(async () => {
+    const res = await api<{ wallet: Wallet; portfolios: Portfolio[] }>(
+      "bootstrap",
+      { method: "POST", body: {} },
+    );
+    setWallet(res.wallet);
+  }, []);
+
+  const refreshPortfolios = useCallback(async () => {
+    const res = await api<{ wallet: Wallet; portfolios: Portfolio[] }>(
+      "bootstrap",
+      { method: "POST", body: {} },
+    );
+    setPortfolios(res.portfolios);
+  }, []);
+
+  useEffect(() => {
+    bootstrap();
+  }, [bootstrap]);
+
+  return (
+    <Ctx.Provider
+      value={{
+        ready,
+        userId,
+        wallet,
+        portfolios,
+        refreshWallet,
+        refreshPortfolios,
+        setWallet,
+      }}
+    >
+      {children}
+    </Ctx.Provider>
+  );
+}

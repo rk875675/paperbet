@@ -23,7 +23,7 @@ defense-in-depth to prevent abuse, data leakage, and cheating on leaderboards.
 | Control                              | Implementation                                     |
 | ------------------------------------ | -------------------------------------------------- |
 | Odds API key never in mobile app     | Key is only in Edge Function env vars (`Deno.env`)  |
-| Service role key never in mobile app | Only used in Edge Functions and admin scripts       |
+| Service role key never in mobile app | `SERVICE_ROLE_KEY` only in Edge env, never in mobile |
 | Mobile app only has `SUPABASE_URL` + `SUPABASE_ANON_KEY` | Hardcoded in Expo config (safe: anon key is public) |
 | No `.env` files committed            | `.gitignore` excludes all `.env*` files             |
 
@@ -126,7 +126,7 @@ Edge Functions use the `service_role` key which bypasses RLS for all writes.
 | --------------------------- | --------------------- | --------------------------- |
 | `SUPABASE_URL`              | Mobile + Edge         | Expo config + Edge env      |
 | `SUPABASE_ANON_KEY`         | Mobile + Edge         | Expo config + Edge env      |
-| `SUPABASE_SERVICE_ROLE_KEY` | Edge only             | Edge env (never in mobile)  |
+| `SERVICE_ROLE_KEY`          | Edge only             | Edge env (never in mobile)  |
 | `ODDS_API_KEY`              | Edge only             | Edge env                    |
 | `UPSTASH_REDIS_REST_URL`    | Edge only             | Edge env                    |
 | `UPSTASH_REDIS_REST_TOKEN`  | Edge only             | Edge env                    |
