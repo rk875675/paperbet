@@ -1,0 +1,32 @@
+---
+description: Supabase deployment, secrets, and recovery rules for PaperBet
+alwaysApply: true
+---
+
+# Supabase Deployment Rules
+
+## Edge Function Deployment
+All 14 edge functions MUST be deployed with `--no-verify-jwt`:
+```
+supabase functions deploy <name> --no-verify-jwt --project-ref uqonkljdixjlvbbjngcn
+```
+Supabase migrated this project to ES256 auth tokens. Without `--no-verify-jwt`, the gateway rejects valid tokens with "Invalid JWT". Auth is still enforced inside each function via `getUserFromRequest` → `auth.getUser()`.
+
+Functions: bootstrap, events, eventOdds, settle, placeBet, myBets, dailyClaim, rewardedCredit, analyticsSummary, transactions, createPortfolio, renamePortfolio, archivePortfolio, setMode
+
+## Secrets / Keys
+- `ODDS_API_KEY` — set via `supabase secrets set`, never hardcoded. Used by: events, eventOdds, settle.
+- `mobile/.env` anon key MUST use the **legacy JWT format** (starts with `eyJ...`), NOT the `sb_publishable_*` format. The `sb_publishable_*` key returns 401.
+- `mobile/.env` is gitignored — git reset/checkout will NOT restore it. Always verify it manually.
+
+## Recovery
+Tag `v1-last-known-working` (commit 45ea5aa) is the last confirmed working build. To recover:
+```
+git checkout master && git reset --hard v1-last-known-working
+```
+Then redeploy all 14 functions with `--no-verify-jwt` and set secrets.
+
+## Before Any Changes
+1. Always create a new branch: `git checkout -b <feature-name>`
+2. Never commit directly to master
+3. Test the app after every deploy
