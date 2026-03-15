@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../lib/api";
 import { colors, spacing, fontSize } from "../lib/theme";
 
@@ -41,9 +42,9 @@ export default function AnalyticsScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => { load(); }, [load]),
+  );
 
   if (loading) {
     return (

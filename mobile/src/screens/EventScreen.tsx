@@ -99,8 +99,7 @@ export default function EventScreen() {
 
   const stakeNum = parseInt(stake, 10) || 0;
   const balance = wallet?.balance ?? 0;
-  const overBalance =
-    wallet?.mode === "ranked" && stakeNum > balance && stakeNum > 0;
+  const overBalance = stakeNum > balance && stakeNum > 0;
   const potentialPayout = selected
     ? calcPayout(stakeNum, selected.outcome.price)
     : 0;

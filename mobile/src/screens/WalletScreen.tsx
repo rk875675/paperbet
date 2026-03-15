@@ -108,9 +108,6 @@ export default function WalletScreen() {
         <Text style={s.balanceValue}>
           {wallet?.balance?.toLocaleString() ?? "—"}
         </Text>
-        <Text style={s.modeLabel}>
-          Mode: {wallet?.mode?.toUpperCase() ?? "—"}
-        </Text>
       </View>
 
       {/* Actions */}
@@ -203,7 +200,6 @@ const s = StyleSheet.create({
     fontWeight: "800",
     marginVertical: 4,
   },
-  modeLabel: { color: colors.textSecondary, fontSize: fontSize.sm },
   actions: {
     flexDirection: "row",
     gap: spacing.sm,
