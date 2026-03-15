@@ -7,7 +7,7 @@ import React, {
   useRef,
 } from "react";
 import { supabase } from "../lib/supabase";
-import { api } from "../lib/api";
+import { api, ApiError } from "../lib/api";
 
 type Wallet = {
   balance: number;
@@ -101,7 +101,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    bootstrap();
+    bootstrap().then(() => {
+      api<{ stale?: boolean }>("events", {
+        params: { sportKey: "basketball_nba" },
+      })
+        .then((res) => {
+          if (res.stale) setDemoMode(true);
+        })
+        .catch((err) => {
+          if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
+            setDemoMode(true);
+          }
+        });
+    });
   }, [bootstrap]);
 
   useEffect(() => {

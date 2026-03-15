@@ -7,7 +7,7 @@ export default function DemoBanner({ message }: { message?: string }) {
     <View style={s.banner}>
       <Text style={s.text}>
         {message ??
-          "Demo mode — odds shown are simulated. Real odds coming back soon!"}
+          "Demo mode — events and odds are simulated. Real data coming back soon!"}
       </Text>
     </View>
   );

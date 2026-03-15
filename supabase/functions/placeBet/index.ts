@@ -13,6 +13,10 @@ const Schema = z
     displayMode: z.enum(["consensus", "best"]).default("consensus"),
     demoMode: z.boolean().optional().default(false),
     demoOdds: z.number().int().optional(),
+    homeTeam: z.string().max(100).optional(),
+    awayTeam: z.string().max(100).optional(),
+    sportKey: z.string().max(100).optional(),
+    commenceTime: z.string().optional(),
   })
   .strict()
   .refine(
@@ -45,13 +49,23 @@ Deno.serve(
         .eq("id", eventId)
         .single();
 
-      if (!event) {
+      if (!event && body.demoMode && body.homeTeam && body.awayTeam && body.sportKey) {
+        const ct = body.commenceTime ?? new Date(Date.now() + 86400000).toISOString();
+        await admin.from("events").upsert({
+          id: eventId,
+          sport_key: body.sportKey,
+          commence_time: ct,
+          home_team: body.homeTeam,
+          away_team: body.awayTeam,
+          completed: false,
+        }, { onConflict: "id" });
+      } else if (!event) {
         throw AppError.notFound(
           "Event not found. Call GET /events first to load it.",
         );
       }
 
-      if (!body.demoMode && new Date() >= new Date(event.commence_time)) {
+      if (!body.demoMode && event && new Date() >= new Date(event.commence_time)) {
         throw AppError.conflict("Event has already started (pregame only).");
       }
 

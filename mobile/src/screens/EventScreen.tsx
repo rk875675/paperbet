@@ -119,11 +119,12 @@ function makeFakeOdds(
 
 export default function EventScreen() {
   const route = useRoute<RouteProp<HomeStackParams, "Event">>();
-  const { eventId, homeTeam, awayTeam } = route.params as {
+  const { eventId, homeTeam, awayTeam, sportKey, commenceTime } = route.params as {
     eventId: string;
     sportKey: string;
     homeTeam: string;
     awayTeam: string;
+    commenceTime?: string;
   };
   const { wallet, portfolios, refreshWallet, demoMode, setDemoMode } = useApp();
 
@@ -143,6 +144,13 @@ export default function EventScreen() {
   const [placing, setPlacing] = useState(false);
 
   const loadOdds = useCallback(async (bypassCache = false) => {
+    // In demo mode, skip API entirely — use fake odds
+    if (demoMode) {
+      setOdds(makeFakeOdds(eventId, homeTeam, awayTeam, displayMode));
+      setLoading(false);
+      return;
+    }
+
     const cacheKey = `odds:${eventId}:${displayMode}`;
     if (!bypassCache) {
       const cached = cacheGet<OddsResponse>(cacheKey);
@@ -176,7 +184,7 @@ export default function EventScreen() {
     } finally {
       setLoading(false);
     }
-  }, [eventId, displayMode, setDemoMode]);
+  }, [eventId, displayMode, demoMode, setDemoMode]);
 
   useEffect(() => {
     loadOdds();
@@ -214,7 +222,14 @@ export default function EventScreen() {
           portfolioId: portfolios[0].id,
           displayMode,
           ...(demoMode
-            ? { demoMode: true, demoOdds: selected.outcome.price }
+            ? {
+                demoMode: true,
+                demoOdds: selected.outcome.price,
+                homeTeam,
+                awayTeam,
+                sportKey,
+                commenceTime,
+              }
             : {}),
         },
       });

@@ -14,7 +14,7 @@ import ProfileScreen from "../screens/ProfileScreen";
 
 export type HomeStackParams = {
   EventList: undefined;
-  Event: { eventId: string; sportKey: string; homeTeam: string; awayTeam: string };
+  Event: { eventId: string; sportKey: string; homeTeam: string; awayTeam: string; commenceTime?: string };
 };
 
 const HomeStack = createNativeStackNavigator<HomeStackParams>();

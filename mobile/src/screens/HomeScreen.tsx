@@ -15,6 +15,7 @@ import { cacheGet, cacheSet } from "../lib/cache";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
 import DemoBanner from "../components/DemoBanner";
+import { generateDemoEvents } from "../lib/demoEvents";
 
 const EVENTS_CLIENT_TTL = 24 * 60 * 60 * 1000; // 24 hr — reuse until manual refresh
 import AdBanner from "../components/AdBanner";
@@ -63,12 +64,12 @@ export default function HomeScreen() {
           params: { sportKey: sport },
         })
           .then((res) => {
+            setAllEvents(res.events);
+            cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
             if (res.stale) {
               setDemoMode(true);
             } else {
               setDemoMode(false);
-              setAllEvents(res.events);
-              cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
             }
           })
           .catch((err) => {
@@ -107,14 +108,20 @@ export default function HomeScreen() {
     load();
   }, [load]);
 
+  const eventsWithDemo = useMemo(() => {
+    if (!demoMode) return allEvents;
+    const fake = generateDemoEvents(sport, allEvents);
+    return [...allEvents, ...fake];
+  }, [allEvents, demoMode, sport]);
+
   // Filter events by LOCAL date
   const filteredEvents = useMemo(() => {
     const targetLocal = localDateStr(selectedDate);
-    return allEvents.filter((e) => {
+    return eventsWithDemo.filter((e) => {
       const eventLocal = localDateStr(new Date(e.commenceTime));
       return eventLocal === targetLocal;
     });
-  }, [allEvents, selectedDate]);
+  }, [eventsWithDemo, selectedDate]);
 
   const dateLabel =
     dateOffset === 0
@@ -197,6 +204,7 @@ export default function HomeScreen() {
                   sportKey: item.sportKey,
                   homeTeam: item.homeTeam,
                   awayTeam: item.awayTeam,
+                  commenceTime: item.commenceTime,
                 })
               }
             >
