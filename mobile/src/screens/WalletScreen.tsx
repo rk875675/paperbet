@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   Alert,
   ActivityIndicator,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../lib/api";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
@@ -50,9 +51,12 @@ export default function WalletScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    loadTxns();
-  }, [loadTxns]);
+  useFocusEffect(
+    useCallback(() => {
+      refreshWallet();
+      loadTxns();
+    }, [loadTxns, refreshWallet]),
+  );
 
   async function claimDaily() {
     setClaiming(true);

@@ -30,7 +30,7 @@ Deno.serve(
         .range(body.offset, body.offset + body.limit - 1);
 
       if (body.status === "settled") {
-        query = query.in("status", ["won", "lost", "push"]);
+        query = query.in("status", ["won", "lost", "push", "cancelled"]);
       } else if (body.status) {
         query = query.eq("status", body.status);
       }

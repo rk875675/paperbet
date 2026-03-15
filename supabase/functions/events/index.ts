@@ -72,8 +72,13 @@ Deno.serve(
         throw AppError.internal("Odds API key invalid");
       }
 
-      // Quota exceeded — try to serve stale cache
-      if (res.status === 429 || res.status === 402) {
+      // API failure — try to serve stale cache
+      if (!res.ok) {
+        if (res.status !== 429 && res.status !== 402) {
+          const errBody = await res.text();
+          console.error(`Odds API events error ${res.status}: ${errBody}`);
+        }
+
         const { data: stale } = await admin
           .from("events")
           .select("id, sport_key, commence_time, home_team, away_team, completed")
@@ -99,12 +104,6 @@ Deno.serve(
         }
 
         throw AppError.quotaExceeded();
-      }
-
-      if (!res.ok) {
-        const errBody = await res.text();
-        console.error(`Odds API events error ${res.status}: ${errBody}`);
-        throw AppError.internal("Failed to fetch events");
       }
 
       const rawEvents: OddsApiEvent[] = await res.json();

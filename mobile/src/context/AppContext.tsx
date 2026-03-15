@@ -4,6 +4,7 @@ import React, {
   useEffect,
   useState,
   useCallback,
+  useRef,
 } from "react";
 import { supabase } from "../lib/supabase";
 import { api } from "../lib/api";
@@ -22,6 +23,8 @@ type AppState = {
   userId: string | null;
   wallet: Wallet | null;
   portfolios: Portfolio[];
+  demoMode: boolean;
+  setDemoMode: (v: boolean) => void;
   refreshWallet: () => Promise<void>;
   refreshPortfolios: () => Promise<void>;
   setWallet: (w: Wallet) => void;
@@ -32,6 +35,8 @@ const Ctx = createContext<AppState>({
   userId: null,
   wallet: null,
   portfolios: [],
+  demoMode: false,
+  setDemoMode: () => {},
   refreshWallet: async () => {},
   refreshPortfolios: async () => {},
   setWallet: () => {},
@@ -44,6 +49,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
+  const [demoMode, setDemoMode] = useState(false);
+  const refundingRef = useRef(false);
 
   const bootstrap = useCallback(async (retried = false) => {
     try {
@@ -97,6 +104,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     bootstrap();
   }, [bootstrap]);
 
+  useEffect(() => {
+    if (!demoMode || refundingRef.current) return;
+    refundingRef.current = true;
+    (async () => {
+      try {
+        const res = await api<{ refunded: number; balance: number }>(
+          "refundOpenBets",
+          { method: "POST", body: {} },
+        );
+        if (res.refunded > 0) {
+          setWallet((prev) =>
+            prev ? { ...prev, balance: res.balance } : prev,
+          );
+        }
+      } catch (err) {
+        console.warn("Refund open bets:", err);
+      } finally {
+        refundingRef.current = false;
+      }
+    })();
+  }, [demoMode]);
+
   return (
     <Ctx.Provider
       value={{
@@ -104,6 +133,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         userId,
         wallet,
         portfolios,
+        demoMode,
+        setDemoMode,
         refreshWallet,
         refreshPortfolios,
         setWallet,

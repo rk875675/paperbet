@@ -9,8 +9,10 @@ import {
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../lib/api";
+import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
 import AdBanner from "../components/AdBanner";
+import DemoBanner from "../components/DemoBanner";
 
 type BetItem = {
   id: string;
@@ -35,6 +37,7 @@ type BetItem = {
 const FILTERS = ["open", "settled"] as const;
 
 export default function PortfolioScreen() {
+  const { demoMode } = useApp();
   const [filter, setFilter] = useState<"open" | "settled">("open");
   const [bets, setBets] = useState<BetItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +62,13 @@ export default function PortfolioScreen() {
 
   return (
     <View style={s.container}>
-      <Text style={s.header}>My Bets</Text>
+      {demoMode && (
+        <View style={{ paddingTop: 60 }}>
+          <DemoBanner message="Demo mode — open bets were refunded. New bets are simulated instantly." />
+        </View>
+      )}
+
+      <Text style={[s.header, demoMode && { paddingTop: spacing.sm }]}>My Bets</Text>
 
       <View style={s.filterRow}>
         {FILTERS.map((f) => (
@@ -93,8 +102,12 @@ export default function PortfolioScreen() {
 }
 
 function BetCard({ bet }: { bet: BetItem }) {
-  const statusColor =
-    bet.status === "won"
+  const isRefunded =
+    bet.status === "cancelled" && bet.payout != null && bet.payout === bet.stake;
+  const statusLabel = isRefunded ? "REFUNDED" : bet.status.toUpperCase();
+  const statusColor = isRefunded
+    ? colors.push
+    : bet.status === "won"
       ? colors.win
       : bet.status === "lost"
         ? colors.loss
@@ -109,7 +122,7 @@ function BetCard({ bet }: { bet: BetItem }) {
           {bet.event?.awayTeam ?? "?"} @ {bet.event?.homeTeam ?? "?"}
         </Text>
         <View style={[s.badge, { backgroundColor: statusColor }]}>
-          <Text style={s.badgeText}>{bet.status.toUpperCase()}</Text>
+          <Text style={s.badgeText}>{statusLabel}</Text>
         </View>
       </View>
       <Text style={s.pick}>

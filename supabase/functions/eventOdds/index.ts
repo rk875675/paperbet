@@ -276,8 +276,13 @@ Deno.serve(
 
       const oddsRes = await fetch(oddsUrl.toString());
 
-      // Quota exceeded — serve stale cache if available
-      if (oddsRes.status === 429 || oddsRes.status === 402) {
+      // API failure — serve stale cache if available
+      if (!oddsRes.ok) {
+        if (oddsRes.status !== 429 && oddsRes.status !== 402) {
+          const txt = await oddsRes.text();
+          console.error(`Odds API odds error ${oddsRes.status}: ${txt}`);
+        }
+
         const { data: staleSnaps } = await admin
           .from("odds_snapshots")
           .select("id, market_key, captured_at")
@@ -323,12 +328,6 @@ Deno.serve(
           }
         }
         throw AppError.quotaExceeded();
-      }
-
-      if (!oddsRes.ok) {
-        const txt = await oddsRes.text();
-        console.error(`Odds API odds error ${oddsRes.status}: ${txt}`);
-        throw AppError.internal("Failed to fetch odds");
       }
 
       const oddsData: OddsApiEvent[] = await oddsRes.json();

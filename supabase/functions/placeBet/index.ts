@@ -11,6 +11,8 @@ const Schema = z
     stake: z.number().int().positive().max(1_000_000),
     portfolioId: z.string().uuid(),
     displayMode: z.enum(["consensus", "best"]).default("consensus"),
+    demoMode: z.boolean().optional().default(false),
+    demoOdds: z.number().int().optional(),
   })
   .strict()
   .refine(
@@ -49,7 +51,7 @@ Deno.serve(
         );
       }
 
-      if (new Date() >= new Date(event.commence_time)) {
+      if (!body.demoMode && new Date() >= new Date(event.commence_time)) {
         throw AppError.conflict("Event has already started (pregame only).");
       }
 
@@ -87,6 +89,10 @@ Deno.serve(
         }
       }
 
+      if (lockedOdds === null && body.demoMode && body.demoOdds !== undefined) {
+        lockedOdds = body.demoOdds;
+      }
+
       if (lockedOdds === null) {
         throw AppError.conflict(
           "No odds snapshot found. Call GET /eventOdds first.",
@@ -115,6 +121,65 @@ Deno.serve(
         if (msg.includes("INSUFFICIENT_BALANCE"))
           throw AppError.conflict("Insufficient balance for this stake.");
         throw AppError.internal(msg);
+      }
+
+      // Demo mode: instantly settle using implied probability
+      if (body.demoMode) {
+        const odds = lockedOdds;
+        const impliedProb =
+          odds < 0
+            ? Math.abs(odds) / (Math.abs(odds) + 100)
+            : 100 / (odds + 100);
+
+        const won = Math.random() < impliedProb;
+
+        let profit: number;
+        let payout: number;
+        let settleStatus: "won" | "lost";
+
+        if (won) {
+          profit =
+            odds > 0
+              ? Math.round((stake * odds) / 100)
+              : Math.round((stake * 100) / Math.abs(odds));
+          payout = stake + profit;
+          settleStatus = "won";
+        } else {
+          profit = 0;
+          payout = 0;
+          settleStatus = "lost";
+        }
+
+        await admin.rpc("settle_bet", {
+          p_bet_id: data.betId,
+          p_status: settleStatus,
+          p_profit: profit,
+          p_payout: payout,
+        });
+
+        const { data: walletRow } = await admin
+          .from("wallets")
+          .select("balance")
+          .eq("user_id", user.id)
+          .single();
+
+        return {
+          bet: {
+            id: data.betId,
+            eventId,
+            marketKey,
+            selection,
+            point: lockedPoint,
+            odds: data.odds,
+            stake: data.stake,
+            mode: data.mode,
+            status: settleStatus,
+            profit: won ? profit : -stake,
+            payout,
+            demoResult: true,
+          },
+          wallet: { balance: walletRow?.balance ?? data.balance },
+        };
       }
 
       return {

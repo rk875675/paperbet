@@ -12,7 +12,9 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { HomeStackParams } from "../navigation/RootNavigator";
 import { api, ApiError } from "../lib/api";
 import { cacheGet, cacheSet } from "../lib/cache";
+import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
+import DemoBanner from "../components/DemoBanner";
 
 const EVENTS_CLIENT_TTL = 24 * 60 * 60 * 1000; // 24 hr — reuse until manual refresh
 import AdBanner from "../components/AdBanner";
@@ -36,6 +38,7 @@ type EventItem = {
 export default function HomeScreen() {
   const nav =
     useNavigation<NativeStackNavigationProp<HomeStackParams, "EventList">>();
+  const { demoMode, setDemoMode } = useApp();
   const [sport, setSport] = useState(SPORTS[0].key);
   const [allEvents, setAllEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,6 +58,24 @@ export default function HomeScreen() {
       if (cached) {
         setAllEvents(cached.events);
         setLoading(false);
+        // Background check: detect demo mode without blocking UI
+        api<{ events: EventItem[]; stale?: boolean }>("events", {
+          params: { sportKey: sport },
+        })
+          .then((res) => {
+            if (res.stale) {
+              setDemoMode(true);
+            } else {
+              setDemoMode(false);
+              setAllEvents(res.events);
+              cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
+            }
+          })
+          .catch((err) => {
+            if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
+              setDemoMode(true);
+            }
+          });
         return;
       }
     }
@@ -66,13 +87,21 @@ export default function HomeScreen() {
       });
       setAllEvents(res.events);
       cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
+      if (res.stale) {
+        setDemoMode(true);
+      } else {
+        setDemoMode(false);
+      }
     } catch (err) {
+      if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
+        setDemoMode(true);
+      }
       setQuotaError(true);
       console.warn("Events load:", err);
     } finally {
       setLoading(false);
     }
-  }, [sport]);
+  }, [sport, setDemoMode]);
 
   useEffect(() => {
     load();
@@ -130,6 +159,8 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
+      {demoMode && <DemoBanner />}
+
       {loading ? (
         <ActivityIndicator
           size="large"
@@ -141,7 +172,8 @@ export default function HomeScreen() {
           <Text style={s.pauseIcon}>||</Text>
           <Text style={s.pauseHeading}>Events are paused</Text>
           <Text style={s.pauseBody}>
-            Live data resets on April 1.{"\n"}
+            Live odds data is temporarily unavailable.{"\n"}
+            It should return to normal soon.{"\n"}
             You can still view your bets and wallet{"\n"}
             in the other tabs.
           </Text>

@@ -19,6 +19,7 @@ import { api, ApiError } from "../lib/api";
 import { cacheGet, cacheSet, cacheAge } from "../lib/cache";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
+import DemoBanner from "../components/DemoBanner";
 
 const ODDS_CLIENT_TTL = 60 * 60 * 1000; // 60 min — prefer cached odds
 const BET_STALE_MS = 30 * 60 * 1000;   // 30 min — refresh once before bet if older
@@ -33,6 +34,7 @@ type OddsResponse = {
   markets: Market[];
   displayMode: string;
   fallbackBooks: boolean;
+  stale?: boolean;
 };
 
 const MARKET_LABELS: Record<string, string> = {
@@ -47,10 +49,83 @@ const MARKET_HINTS: Record<string, string> = {
   totals: "Combined score over/under",
 };
 
+function simpleHash(str: string): number {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) {
+    h = ((h << 5) - h) + str.charCodeAt(i);
+    h |= 0;
+  }
+  return Math.abs(h);
+}
+
+function makeFakeOdds(
+  eventId: string,
+  homeTeam: string,
+  awayTeam: string,
+  displayMode: string,
+): OddsResponse {
+  const seed = simpleHash(eventId);
+  const now = new Date().toISOString();
+  const favoriteHome = seed % 2 === 0;
+  const favMag = 130 + (seed % 151);
+  const favOdds = -favMag;
+  const favProb = favMag / (favMag + 100);
+  const undProb = 1 - favProb;
+  const undOdds =
+    undProb >= 0.5
+      ? Math.round(-(undProb / (1 - undProb)) * 100)
+      : Math.round(((1 - undProb) / undProb) * 100);
+
+  const h2h: Market = {
+    marketKey: "h2h",
+    outcomes: [
+      { name: homeTeam, price: favoriteHome ? favOdds : undOdds },
+      { name: awayTeam, price: favoriteHome ? undOdds : favOdds },
+    ],
+    capturedAt: now,
+  };
+
+  const spreadVal = ((seed % 7) + 1) + 0.5;
+  const spreads: Market = {
+    marketKey: "spreads",
+    outcomes: [
+      { name: homeTeam, price: -110, point: favoriteHome ? -spreadVal : spreadVal },
+      { name: awayTeam, price: -110, point: favoriteHome ? spreadVal : -spreadVal },
+    ],
+    capturedAt: now,
+  };
+
+  const totalVal = 190 + (seed % 51) + 0.5;
+  const totals: Market = {
+    marketKey: "totals",
+    outcomes: [
+      { name: "Over", price: -110, point: totalVal },
+      { name: "Under", price: -110, point: totalVal },
+    ],
+    capturedAt: now,
+  };
+
+  return {
+    eventId,
+    homeTeam,
+    awayTeam,
+    commenceTime: now,
+    markets: [h2h, spreads, totals],
+    displayMode,
+    fallbackBooks: false,
+    stale: true,
+  };
+}
+
 export default function EventScreen() {
   const route = useRoute<RouteProp<HomeStackParams, "Event">>();
-  const { eventId } = route.params;
-  const { wallet, portfolios, refreshWallet } = useApp();
+  const { eventId, homeTeam, awayTeam } = route.params as {
+    eventId: string;
+    sportKey: string;
+    homeTeam: string;
+    awayTeam: string;
+  };
+  const { wallet, portfolios, refreshWallet, demoMode, setDemoMode } = useApp();
 
   const [odds, setOdds] = useState<OddsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,13 +160,23 @@ export default function EventScreen() {
       });
       setOdds(res);
       cacheSet(cacheKey, res, ODDS_CLIENT_TTL);
+      if (res.stale) {
+        setDemoMode(true);
+      } else {
+        setDemoMode(false);
+      }
     } catch (err) {
-      setQuotaError(true);
+      if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
+        setDemoMode(true);
+        setOdds(makeFakeOdds(eventId, homeTeam, awayTeam, displayMode));
+      } else {
+        setQuotaError(true);
+      }
       console.warn("Odds load:", err);
     } finally {
       setLoading(false);
     }
-  }, [eventId, displayMode]);
+  }, [eventId, displayMode, setDemoMode]);
 
   useEffect(() => {
     loadOdds();
@@ -109,11 +194,14 @@ export default function EventScreen() {
     setPlacing(true);
     try {
       const age = cacheAge(`odds:${eventId}:${displayMode}`);
-      if (age === null || age > BET_STALE_MS) {
+      if (!demoMode && (age === null || age > BET_STALE_MS)) {
         await loadOdds(true);
       }
 
-      await api("placeBet", {
+      const res = await api<{
+        bet: { status: string; profit?: number; payout?: number; demoResult?: boolean };
+        wallet: { balance: number };
+      }>("placeBet", {
         method: "POST",
         body: {
           eventId,
@@ -125,9 +213,23 @@ export default function EventScreen() {
           stake: stakeNum,
           portfolioId: portfolios[0].id,
           displayMode,
+          ...(demoMode
+            ? { demoMode: true, demoOdds: selected.outcome.price }
+            : {}),
         },
       });
-      Alert.alert("Bet Placed!", `Staked ${stakeNum} on ${selected.outcome.name}`);
+
+      if (res.bet.demoResult) {
+        const won = res.bet.status === "won";
+        Alert.alert(
+          won ? "Simulated Win!" : "Simulated Loss",
+          won
+            ? `You won ${res.bet.payout ?? 0} on ${selected.outcome.name} (demo)`
+            : `You lost ${stakeNum} on ${selected.outcome.name} (demo)`,
+        );
+      } else {
+        Alert.alert("Bet Placed!", `Staked ${stakeNum} on ${selected.outcome.name}`);
+      }
       setSelected(null);
       setStake("");
       await refreshWallet();
@@ -149,12 +251,15 @@ export default function EventScreen() {
   if (quotaError && !odds) {
     return (
       <View style={s.center}>
+        {demoMode && <DemoBanner />}
         <Text style={s.pauseIcon}>||</Text>
-        <Text style={s.pauseHeading}>Odds are paused</Text>
+        <Text style={s.pauseHeading}>
+          {demoMode ? "No cached odds" : "Odds are paused"}
+        </Text>
         <Text style={s.pauseBody}>
-          Live odds data resets on April 1.{"\n"}
-          You can still browse events and view{"\n"}
-          your existing bets in the meantime.
+          {demoMode
+            ? "This event has no cached odds to display in demo mode.\nTry another event you've viewed before."
+            : "Live odds data is temporarily unavailable.\nIt should return to normal soon."}
         </Text>
         <TouchableOpacity style={s.pauseBtn} onPress={() => loadOdds(true)}>
           <Text style={s.pauseBtnText}>Try Again</Text>
@@ -190,6 +295,8 @@ export default function EventScreen() {
           </TouchableOpacity>
         ))}
       </View>
+
+      {demoMode && <DemoBanner />}
 
       {odds?.fallbackBooks && (
         <Text style={s.fallback}>
@@ -282,6 +389,11 @@ export default function EventScreen() {
           <Text style={s.balanceHint}>
             Balance: {balance}
           </Text>
+          {demoMode && (
+            <Text style={s.demoHint}>
+              Demo mode — this bet will be simulated instantly.
+            </Text>
+          )}
           <TouchableOpacity
             style={[
               s.placeBtn,
@@ -436,6 +548,13 @@ const s = StyleSheet.create({
     color: colors.textMuted,
     fontSize: fontSize.xs,
     marginBottom: spacing.md,
+  },
+  demoHint: {
+    color: colors.push,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+    textAlign: "center",
+    marginBottom: spacing.sm,
   },
   placeBtn: {
     backgroundColor: colors.primary,
