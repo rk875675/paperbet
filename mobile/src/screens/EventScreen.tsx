@@ -15,7 +15,7 @@ import {
 import { useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
 import type { HomeStackParams } from "../navigation/RootNavigator";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { cacheGet, cacheSet, cacheAge } from "../lib/cache";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
@@ -126,7 +126,7 @@ export default function EventScreen() {
     awayTeam: string;
     commenceTime?: string;
   };
-  const { wallet, portfolios, refreshWallet, demoMode, setDemoMode } = useApp();
+  const { wallet, portfolios, refreshWallet, demoMode } = useApp();
 
   const [odds, setOdds] = useState<OddsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -144,8 +144,9 @@ export default function EventScreen() {
   const [placing, setPlacing] = useState(false);
 
   const loadOdds = useCallback(async (bypassCache = false) => {
-    // In demo mode, skip API entirely — use fake odds
-    if (demoMode) {
+    const isDemoEvent = eventId.startsWith("demo_");
+
+    if (isDemoEvent) {
       setOdds(makeFakeOdds(eventId, homeTeam, awayTeam, displayMode));
       setLoading(false);
       return;
@@ -168,23 +169,13 @@ export default function EventScreen() {
       });
       setOdds(res);
       cacheSet(cacheKey, res, ODDS_CLIENT_TTL);
-      if (res.stale) {
-        setDemoMode(true);
-      } else {
-        setDemoMode(false);
-      }
     } catch (err) {
-      if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
-        setDemoMode(true);
-        setOdds(makeFakeOdds(eventId, homeTeam, awayTeam, displayMode));
-      } else {
-        setQuotaError(true);
-      }
+      setOdds(makeFakeOdds(eventId, homeTeam, awayTeam, displayMode));
       console.warn("Odds load:", err);
     } finally {
       setLoading(false);
     }
-  }, [eventId, displayMode, demoMode, setDemoMode]);
+  }, [eventId, displayMode]);
 
   useEffect(() => {
     loadOdds();
@@ -406,7 +397,7 @@ export default function EventScreen() {
           </Text>
           {demoMode && (
             <Text style={s.demoHint}>
-              Demo mode — this bet will be simulated instantly.
+              Paper mode — this bet will be simulated instantly.
             </Text>
           )}
           <TouchableOpacity

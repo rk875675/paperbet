@@ -7,13 +7,12 @@ import React, {
   useRef,
 } from "react";
 import { supabase } from "../lib/supabase";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 
 type Wallet = {
   balance: number;
   mode: "ranked" | "yolo";
   last_daily_claim: string | null;
-  ad_credits_today: number;
 };
 
 type Portfolio = { id: string; name: string; archived: boolean };
@@ -23,8 +22,7 @@ type AppState = {
   userId: string | null;
   wallet: Wallet | null;
   portfolios: Portfolio[];
-  demoMode: boolean;
-  setDemoMode: (v: boolean) => void;
+  demoMode: true;
   refreshWallet: () => Promise<void>;
   refreshPortfolios: () => Promise<void>;
   setWallet: (w: Wallet) => void;
@@ -35,8 +33,7 @@ const Ctx = createContext<AppState>({
   userId: null,
   wallet: null,
   portfolios: [],
-  demoMode: false,
-  setDemoMode: () => {},
+  demoMode: true,
   refreshWallet: async () => {},
   refreshPortfolios: async () => {},
   setWallet: () => {},
@@ -49,7 +46,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
-  const [demoMode, setDemoMode] = useState(false);
+  const demoMode = true as const;
   const refundingRef = useRef(false);
 
   const bootstrap = useCallback(async (retried = false) => {
@@ -101,23 +98,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    bootstrap().then(() => {
-      api<{ stale?: boolean }>("events", {
-        params: { sportKey: "basketball_nba" },
-      })
-        .then((res) => {
-          if (res.stale) setDemoMode(true);
-        })
-        .catch((err) => {
-          if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
-            setDemoMode(true);
-          }
-        });
-    });
+    bootstrap();
   }, [bootstrap]);
 
   useEffect(() => {
-    if (!demoMode || refundingRef.current) return;
+    if (!ready || refundingRef.current) return;
     refundingRef.current = true;
     (async () => {
       try {
@@ -132,11 +117,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (err) {
         console.warn("Refund open bets:", err);
-      } finally {
-        refundingRef.current = false;
       }
     })();
-  }, [demoMode]);
+  }, [ready]);
 
   return (
     <Ctx.Provider
@@ -146,7 +129,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         wallet,
         portfolios,
         demoMode,
-        setDemoMode,
         refreshWallet,
         refreshPortfolios,
         setWallet,

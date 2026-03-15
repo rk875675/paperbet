@@ -10,7 +10,7 @@ import {
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { HomeStackParams } from "../navigation/RootNavigator";
-import { api, ApiError } from "../lib/api";
+import { api } from "../lib/api";
 import { cacheGet, cacheSet } from "../lib/cache";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
@@ -18,8 +18,6 @@ import DemoBanner from "../components/DemoBanner";
 import { generateDemoEvents } from "../lib/demoEvents";
 
 const EVENTS_CLIENT_TTL = 24 * 60 * 60 * 1000; // 24 hr — reuse until manual refresh
-import AdBanner from "../components/AdBanner";
-
 const SPORTS = [
   { key: "basketball_nba", label: "NBA" },
   { key: "icehockey_nhl", label: "NHL" },
@@ -39,7 +37,7 @@ type EventItem = {
 export default function HomeScreen() {
   const nav =
     useNavigation<NativeStackNavigationProp<HomeStackParams, "EventList">>();
-  const { demoMode, setDemoMode } = useApp();
+  const { demoMode } = useApp();
   const [sport, setSport] = useState(SPORTS[0].key);
   const [allEvents, setAllEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,24 +57,14 @@ export default function HomeScreen() {
       if (cached) {
         setAllEvents(cached.events);
         setLoading(false);
-        // Background check: detect demo mode without blocking UI
         api<{ events: EventItem[]; stale?: boolean }>("events", {
           params: { sportKey: sport },
         })
           .then((res) => {
             setAllEvents(res.events);
             cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
-            if (res.stale) {
-              setDemoMode(true);
-            } else {
-              setDemoMode(false);
-            }
           })
-          .catch((err) => {
-            if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
-              setDemoMode(true);
-            }
-          });
+          .catch(() => {});
         return;
       }
     }
@@ -88,21 +76,13 @@ export default function HomeScreen() {
       });
       setAllEvents(res.events);
       cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
-      if (res.stale) {
-        setDemoMode(true);
-      } else {
-        setDemoMode(false);
-      }
     } catch (err) {
-      if (err instanceof ApiError && err.code === "QUOTA_EXCEEDED") {
-        setDemoMode(true);
-      }
       setQuotaError(true);
       console.warn("Events load:", err);
     } finally {
       setLoading(false);
     }
-  }, [sport, setDemoMode]);
+  }, [sport]);
 
   useEffect(() => {
     load();
@@ -155,10 +135,14 @@ export default function HomeScreen() {
         ))}
       </View>
 
-      {/* Date picker */}
+      {/* Date picker — cannot go before today */}
       <View style={s.datePicker}>
-        <TouchableOpacity onPress={() => setDateOffset((d) => d - 1)}>
-          <Text style={s.dateArrow}>‹</Text>
+        <TouchableOpacity
+          onPress={() => setDateOffset((d) => Math.max(0, d - 1))}
+          disabled={dateOffset === 0}
+          style={dateOffset === 0 && s.dateArrowDisabled}
+        >
+          <Text style={[s.dateArrow, dateOffset === 0 && s.dateArrowMuted]}>‹</Text>
         </TouchableOpacity>
         <Text style={s.dateText}>{dateLabel}</Text>
         <TouchableOpacity onPress={() => setDateOffset((d) => d + 1)}>
@@ -218,7 +202,6 @@ export default function HomeScreen() {
           )}
         />
       )}
-      <AdBanner />
     </View>
   );
 }
@@ -270,6 +253,8 @@ const s = StyleSheet.create({
     gap: spacing.lg,
   },
   dateArrow: { color: colors.primary, fontSize: 28, fontWeight: "700" },
+  dateArrowMuted: { color: colors.textMuted, opacity: 0.5 },
+  dateArrowDisabled: { opacity: 0.6 },
   dateText: { color: colors.text, fontSize: fontSize.md, fontWeight: "600" },
   loader: { marginTop: 60 },
   empty: {

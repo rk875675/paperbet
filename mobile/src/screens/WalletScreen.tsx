@@ -23,7 +23,7 @@ type TxnItem = {
 
 const KIND_LABELS: Record<string, string> = {
   daily_claim: "Daily Bonus",
-  ad_credit: "Ad Reward",
+
   bet_stake: "Bet Placed",
   bet_settle: "Bet Settled",
   bet_refund: "Refund",
@@ -35,7 +35,6 @@ export default function WalletScreen() {
   const [txns, setTxns] = useState<TxnItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
-  const [watchingAd, setWatchingAd] = useState(false);
 
   const loadTxns = useCallback(async () => {
     setLoading(true);
@@ -78,30 +77,6 @@ export default function WalletScreen() {
     }
   }
 
-  async function watchAd() {
-    setWatchingAd(true);
-    try {
-      // Placeholder: simulate a 3-second rewarded ad.
-      // Replace with react-native-google-mobile-ads RewardedAd when AdMob is configured.
-      await new Promise((r) => setTimeout(r, 3000));
-
-      const res = await api<{ wallet: { balance: number }; creditsToday: number }>(
-        "rewardedCredit",
-        {
-          method: "POST",
-          body: { idempotencyKey: uuid() },
-        },
-      );
-      setWallet({ ...wallet!, balance: res.wallet.balance });
-      Alert.alert("Reward!", `+50 PaperBucks (${res.creditsToday}/5 today)`);
-      loadTxns();
-    } catch (err: any) {
-      Alert.alert("Ad Failed", err.message ?? "Try again later.");
-    } finally {
-      setWatchingAd(false);
-    }
-  }
-
   return (
     <View style={s.container}>
       <Text style={s.header}>Wallet</Text>
@@ -124,16 +99,6 @@ export default function WalletScreen() {
           <Text style={s.actionIcon}>🎁</Text>
           <Text style={s.actionText}>
             {claiming ? "Claiming..." : "Daily +100"}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[s.actionBtn, s.actionBtnSecondary]}
-          onPress={watchAd}
-          disabled={watchingAd}
-        >
-          <Text style={s.actionIcon}>📺</Text>
-          <Text style={s.actionText}>
-            {watchingAd ? "Watching..." : "Watch Ad +50"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -216,7 +181,7 @@ const s = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
   },
-  actionBtnSecondary: { backgroundColor: colors.secondary },
+
   actionIcon: { fontSize: 20, marginBottom: 2 },
   actionText: { color: "#fff", fontSize: fontSize.sm, fontWeight: "700" },
   sectionTitle: {

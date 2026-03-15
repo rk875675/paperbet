@@ -11,7 +11,6 @@ import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../lib/api";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
-import AdBanner from "../components/AdBanner";
 import DemoBanner from "../components/DemoBanner";
 
 type BetItem = {
@@ -64,7 +63,7 @@ export default function PortfolioScreen() {
     <View style={s.container}>
       {demoMode && (
         <View style={{ paddingTop: 60 }}>
-          <DemoBanner message="Demo mode — open bets were refunded. New bets are simulated instantly." />
+          <DemoBanner message="Paper mode — all bets are simulated instantly." />
         </View>
       )}
 
@@ -96,7 +95,6 @@ export default function PortfolioScreen() {
           renderItem={({ item }) => <BetCard bet={item} />}
         />
       )}
-      <AdBanner />
     </View>
   );
 }
