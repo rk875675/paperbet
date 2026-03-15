@@ -8,6 +8,9 @@ import {
   StyleSheet,
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Keyboard,
 } from "react-native";
 import { useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
@@ -36,6 +39,12 @@ const MARKET_LABELS: Record<string, string> = {
   h2h: "Moneyline",
   spreads: "Spread",
   totals: "Total",
+};
+
+const MARKET_HINTS: Record<string, string> = {
+  h2h: "Pick the winner",
+  spreads: "Win/lose by a margin",
+  totals: "Combined score over/under",
 };
 
 export default function EventScreen() {
@@ -89,6 +98,9 @@ export default function EventScreen() {
   }, [loadOdds]);
 
   const stakeNum = parseInt(stake, 10) || 0;
+  const balance = wallet?.balance ?? 0;
+  const overBalance =
+    wallet?.mode === "ranked" && stakeNum > balance && stakeNum > 0;
   const potentialPayout = selected
     ? calcPayout(stakeNum, selected.outcome.price)
     : 0;
@@ -153,7 +165,16 @@ export default function EventScreen() {
   }
 
   return (
-    <ScrollView style={s.container} contentContainerStyle={{ paddingBottom: 40 }}>
+    <KeyboardAvoidingView
+      style={s.container}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      keyboardVerticalOffset={Platform.OS === "ios" ? 90 : 0}
+    >
+    <ScrollView
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingBottom: 40 }}
+      keyboardShouldPersistTaps="handled"
+    >
       {/* Display mode toggle */}
       <View style={s.toggleRow}>
         {(["consensus", "best"] as const).map((m) => (
@@ -180,9 +201,16 @@ export default function EventScreen() {
       {/* Markets */}
       {odds?.markets.map((market) => (
         <View key={market.marketKey} style={s.marketCard}>
-          <Text style={s.marketTitle}>
-            {MARKET_LABELS[market.marketKey] ?? market.marketKey}
-          </Text>
+          <View style={s.marketHeader}>
+            <Text style={s.marketTitle}>
+              {MARKET_LABELS[market.marketKey] ?? market.marketKey}
+            </Text>
+            {MARKET_HINTS[market.marketKey] && (
+              <Text style={s.marketHint}>
+                {MARKET_HINTS[market.marketKey]}
+              </Text>
+            )}
+          </View>
           <View style={s.outcomesRow}>
             {market.outcomes.map((o) => {
               const isSelected =
@@ -235,23 +263,33 @@ export default function EventScreen() {
             <TextInput
               style={s.stakeInput}
               keyboardType="number-pad"
+              returnKeyType="done"
+              onSubmitEditing={Keyboard.dismiss}
               value={stake}
               onChangeText={setStake}
               placeholder="0"
               placeholderTextColor={colors.textMuted}
             />
           </View>
+          {overBalance && (
+            <Text style={s.balanceError}>
+              Stake exceeds your balance ({balance})
+            </Text>
+          )}
           <View style={s.payoutRow}>
             <Text style={s.payoutLabel}>Potential Payout</Text>
             <Text style={s.payoutValue}>{potentialPayout}</Text>
           </View>
           <Text style={s.balanceHint}>
-            Balance: {wallet?.balance ?? 0}
+            Balance: {balance}
           </Text>
           <TouchableOpacity
-            style={[s.placeBtn, (stakeNum <= 0 || placing) && s.placeBtnDisabled]}
+            style={[
+              s.placeBtn,
+              (stakeNum <= 0 || placing || overBalance) && s.placeBtnDisabled,
+            ]}
             onPress={placeBet}
-            disabled={stakeNum <= 0 || placing}
+            disabled={stakeNum <= 0 || placing || overBalance}
           >
             <Text style={s.placeBtnText}>
               {placing ? "Placing..." : "Place Bet"}
@@ -260,6 +298,7 @@ export default function EventScreen() {
         </View>
       )}
     </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -312,13 +351,23 @@ const s = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.cardBorder,
   },
+  marketHeader: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
   marketTitle: {
     color: colors.textMuted,
     fontSize: fontSize.xs,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 1,
-    marginBottom: spacing.sm,
+  },
+  marketHint: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    opacity: 0.6,
   },
   outcomesRow: { flexDirection: "row", gap: spacing.sm },
   oddsBtn: {
@@ -378,6 +427,12 @@ const s = StyleSheet.create({
   },
   payoutLabel: { color: colors.textMuted, fontSize: fontSize.sm },
   payoutValue: { color: colors.primary, fontSize: fontSize.md, fontWeight: "700" },
+  balanceError: {
+    color: colors.loss,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+    marginBottom: spacing.sm,
+  },
   balanceHint: {
     color: colors.textMuted,
     fontSize: fontSize.xs,

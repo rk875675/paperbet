@@ -33,7 +33,10 @@ Deno.serve(
       );
 
       const totalStaked = settled.reduce((s, b) => s + (b.stake ?? 0), 0);
-      const totalProfit = settled.reduce((s, b) => s + (b.profit ?? 0), 0);
+      const totalProfit = settled.reduce(
+        (s, b) => s + ((b.payout ?? 0) - (b.stake ?? 0)),
+        0,
+      );
       const roi = totalStaked > 0 ? (totalProfit / totalStaked) * 100 : 0;
       const winRate =
         settled.length > 0 ? (wonBets / settled.length) * 100 : 0;
@@ -47,12 +50,18 @@ Deno.serve(
 
       const currentBalance = wallet?.balance ?? 0;
 
-      // Approximate peak/drawdown from running P&L
-      let running = 1000; // starting balance
+      // Replay all transactions in order for accurate peak/drawdown
+      const { data: txns } = await admin
+        .from("transactions")
+        .select("amount")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: true });
+
+      let running = 1000;
       let peak = running;
       let maxDrawdown = 0;
-      for (const b of settled) {
-        running += (b.profit ?? 0);
+      for (const t of txns ?? []) {
+        running += t.amount;
         if (running > peak) peak = running;
         const dd = peak > 0 ? ((peak - running) / peak) * 100 : 0;
         if (dd > maxDrawdown) maxDrawdown = dd;
