@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   StyleSheet,
   ActivityIndicator,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import { api } from "../lib/api";
 import { colors, spacing, fontSize } from "../lib/theme";
 import AdBanner from "../components/AdBanner";
@@ -52,9 +53,9 @@ export default function PortfolioScreen() {
     }
   }, [filter]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => { load(); }, [load]),
+  );
 
   return (
     <View style={s.container}>
