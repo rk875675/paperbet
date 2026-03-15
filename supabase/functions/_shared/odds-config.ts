@@ -31,9 +31,9 @@ export const SPORT_MARKETS: Record<SportKey, string[]> = {
 };
 
 /** Snapshot age (ms) before we re-fetch from The Odds API. */
-export const SNAPSHOT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+export const SNAPSHOT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 /** Events cache age (ms) before we re-fetch the event list. */
-export const EVENTS_TTL_MS = 60 * 60 * 1000; // 1 hour
+export const EVENTS_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 
 export const ODDS_API_BASE = "https://api.the-odds-api.com/v4";

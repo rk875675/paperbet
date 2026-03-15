@@ -45,12 +45,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
 
-  const bootstrap = useCallback(async () => {
+  const bootstrap = useCallback(async (retried = false) => {
     try {
-      // Check for existing session
       let session = (await supabase.auth.getSession()).data.session;
 
-      // If no session, sign in anonymously
       if (!session) {
         const { data, error } = await supabase.auth.signInAnonymously();
         if (error) throw error;
@@ -60,7 +58,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!session) throw new Error("Failed to create session");
       setUserId(session.user.id);
 
-      // Call /bootstrap to ensure profile + wallet + portfolio
       const res = await api<{ wallet: Wallet; portfolios: Portfolio[] }>(
         "bootstrap",
         { method: "POST", body: {} },
@@ -69,6 +66,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setWallet(res.wallet);
       setPortfolios(res.portfolios);
     } catch (err) {
+      if (!retried) {
+        console.warn("Bootstrap failed, clearing stale session and retrying");
+        await supabase.auth.signOut();
+        return bootstrap(true);
+      }
       console.error("Bootstrap failed:", err);
     } finally {
       setReady(true);

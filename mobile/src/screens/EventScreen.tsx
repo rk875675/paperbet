@@ -13,8 +13,12 @@ import { useRoute } from "@react-navigation/native";
 import type { RouteProp } from "@react-navigation/native";
 import type { HomeStackParams } from "../navigation/RootNavigator";
 import { api, ApiError } from "../lib/api";
+import { cacheGet, cacheSet, cacheAge } from "../lib/cache";
 import { useApp } from "../context/AppContext";
 import { colors, spacing, fontSize } from "../lib/theme";
+
+const ODDS_CLIENT_TTL = 60 * 60 * 1000; // 60 min — prefer cached odds
+const BET_STALE_MS = 30 * 60 * 1000;   // 30 min — refresh once before bet if older
 
 type Outcome = { name: string; price: number; point?: number };
 type Market = { marketKey: string; outcomes: Outcome[]; capturedAt: string };
@@ -54,7 +58,16 @@ export default function EventScreen() {
   const [stake, setStake] = useState("");
   const [placing, setPlacing] = useState(false);
 
-  const loadOdds = useCallback(async () => {
+  const loadOdds = useCallback(async (bypassCache = false) => {
+    const cacheKey = `odds:${eventId}:${displayMode}`;
+    if (!bypassCache) {
+      const cached = cacheGet<OddsResponse>(cacheKey);
+      if (cached) {
+        setOdds(cached);
+        setLoading(false);
+        return;
+      }
+    }
     setLoading(true);
     setQuotaError(false);
     try {
@@ -62,6 +75,7 @@ export default function EventScreen() {
         params: { eventId, displayMode },
       });
       setOdds(res);
+      cacheSet(cacheKey, res, ODDS_CLIENT_TTL);
     } catch (err) {
       setQuotaError(true);
       console.warn("Odds load:", err);
@@ -83,6 +97,11 @@ export default function EventScreen() {
     if (!selected || stakeNum <= 0 || !portfolios[0]) return;
     setPlacing(true);
     try {
+      const age = cacheAge(`odds:${eventId}:${displayMode}`);
+      if (age === null || age > BET_STALE_MS) {
+        await loadOdds(true);
+      }
+
       await api("placeBet", {
         method: "POST",
         body: {
@@ -126,7 +145,7 @@ export default function EventScreen() {
           You can still browse events and view{"\n"}
           your existing bets in the meantime.
         </Text>
-        <TouchableOpacity style={s.pauseBtn} onPress={loadOdds}>
+        <TouchableOpacity style={s.pauseBtn} onPress={() => loadOdds(true)}>
           <Text style={s.pauseBtnText}>Try Again</Text>
         </TouchableOpacity>
       </View>

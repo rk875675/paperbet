@@ -11,7 +11,10 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { HomeStackParams } from "../navigation/RootNavigator";
 import { api, ApiError } from "../lib/api";
+import { cacheGet, cacheSet } from "../lib/cache";
 import { colors, spacing, fontSize } from "../lib/theme";
+
+const EVENTS_CLIENT_TTL = 24 * 60 * 60 * 1000; // 24 hr — reuse until manual refresh
 import AdBanner from "../components/AdBanner";
 
 const SPORTS = [
@@ -45,7 +48,16 @@ export default function HomeScreen() {
     return d;
   }, [dateOffset]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (bypassCache = false) => {
+    const cacheKey = `events:${sport}`;
+    if (!bypassCache) {
+      const cached = cacheGet<{ events: EventItem[] }>(cacheKey);
+      if (cached) {
+        setAllEvents(cached.events);
+        setLoading(false);
+        return;
+      }
+    }
     setLoading(true);
     setQuotaError(false);
     try {
@@ -53,6 +65,7 @@ export default function HomeScreen() {
         params: { sportKey: sport },
       });
       setAllEvents(res.events);
+      cacheSet(cacheKey, res, EVENTS_CLIENT_TTL);
     } catch (err) {
       setQuotaError(true);
       console.warn("Events load:", err);
@@ -132,7 +145,7 @@ export default function HomeScreen() {
             You can still view your bets and wallet{"\n"}
             in the other tabs.
           </Text>
-          <TouchableOpacity style={s.pauseBtn} onPress={load}>
+          <TouchableOpacity style={s.pauseBtn} onPress={() => load(true)}>
             <Text style={s.pauseBtnText}>Try Again</Text>
           </TouchableOpacity>
         </View>
